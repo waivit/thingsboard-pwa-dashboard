@@ -4,7 +4,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 // The app calls the ThingsBoard REST API with relative paths (/api/...). In production
 // the PWA is served same-origin as nonthaburi.info, so those resolve directly with no
-// CORS. In dev, the proxy forwards /api to nonthaburi.info so dev stays same-origin.
+// CORS. In dev, the proxy forwards /api and the ThingsBoard UI (for the embedded
+// dashboards) to nonthaburi.info so dev stays same-origin.
 // Served behind the Kong gateway at nonthaburi.info/pwa_app (its own service on :7081).
 // Everything (assets, router, SW scope) lives under this base. The API stays a root-
 // relative /api/... so it hits the existing ThingsBoard route on the same origin.
@@ -26,7 +27,9 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['pwa-icon.svg', 'maskable-icon.svg'],
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,svg}'],
+        // Plus the Sarabun Thai + Latin font files, so text keeps its font offline. The
+        // latin-ext/vietnamese subsets are left out: the app never shows those characters.
+        globPatterns: ['**/*.{js,css,html,svg}', 'assets/sarabun-{thai,latin}-*.woff2'],
       },
       manifest: {
         name: 'Nonthaburi IoT',
@@ -54,10 +57,15 @@ export default defineConfig({
   ],
   server: {
     proxy: {
-      '/api': {
+      // Everything outside the app's base goes to ThingsBoard, as Kong does in production:
+      // /api (REST + the /api/ws telemetry websocket) and the ThingsBoard web UI that the
+      // Dashboard tab embeds at /dashboard/<id>, along with its root-level JS/CSS/assets.
+      // A bare "/" is left to Vite so it still redirects to the app.
+      '^/(?!pwa_app(?:/|$)).+': {
         target: 'https://nonthaburi.info',
         changeOrigin: true,
         secure: true,
+        ws: true,
       },
     },
   },
